@@ -170,6 +170,11 @@ What does come back is anything the system itself binds. So the app has:
 - `KeyService.restoreHelpers()`, which switches the accessibility helper back on (that is what the
   `WRITE_SECURE_SETTINGS` grant is for) and sends an explicit broadcast to the CarPlay screen app's
   boot receiver, which wakes a stopped app, so CarPlay auto-open works again.
+  That wake is delayed 45 seconds on purpose. Waking the watcher straight away made it start the
+  CarPlay service on demand, before the system had started it normally, and the service then never
+  began a session: the phone authenticated in a loop, no `ncm0` link appeared and the screen stayed
+  black until a reboot. Comparing process IDs shows it: on a good boot `com.autochips.carplay` has a
+  lower PID than the screen app.
 
 Check with `adb shell dumpsys package <pkg> | grep stopped=` after a restart.
 

@@ -53,9 +53,18 @@ public class KeyService extends Service implements ServiceConnection {
                 Log.e(TAG, "front-tap helper re-enabled");
             }
         } catch (Exception e) { Log.e(TAG, "cannot re-enable helper (grant WRITE_SECURE_SETTINGS)", e); }
+        // Wake the CarPlay watcher late. If it runs before the system has started the CarPlay service
+        // itself, the service comes up on demand in a state that never starts a session.
+        h.postDelayed(new WakeCarPlay(this), CARPLAY_WAKE_DELAY_MS);
+    }
+
+    static final long CARPLAY_WAKE_DELAY_MS = 45000;
+
+    void wakeCarPlay() {
         try {   // explicit broadcast reaches a stopped app; its boot receiver starts the CarPlay watcher
             sendBroadcast(new Intent("dev.bilal.voicekey.WAKE").setComponent(new ComponentName("app.carplayscreen", "app.carplayscreen.Watcher$Boot"))
                 .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES | Intent.FLAG_RECEIVER_FOREGROUND));
+            Log.e(TAG, "carplay watcher woken");
         } catch (Exception e) { Log.e(TAG, "carplay wake failed", e); }
     }
 
@@ -175,5 +184,9 @@ public class KeyService extends Service implements ServiceConnection {
     static class Hold implements Runnable {
         final KeyService s; Hold(KeyService s) { this.s = s; }
         public void run() { if (s.isDown) s.onLongPress(); }
+    }
+    static class WakeCarPlay implements Runnable {
+        final KeyService s; WakeCarPlay(KeyService s) { this.s = s; }
+        public void run() { s.wakeCarPlay(); }
     }
 }
