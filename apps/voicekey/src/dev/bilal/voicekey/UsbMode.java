@@ -21,7 +21,9 @@ public class UsbMode extends BroadcastReceiver {
     static final int APPLE_VENDOR = 1452;
 
     @Override public void onReceive(Context c, Intent i) {
-        Log.e(KeyService.TAG, "usb state: " + state(c));
+        String act = i.getStringExtra("do");
+        Log.e(KeyService.TAG, "usb state: " + state(c) + " carplay: " + CarPlay.describe()
+            + ("enable".equals(act) ? " enable() -> " + CarPlay.enable() : ""));
     }
 
     static boolean carplayLinkUp() {

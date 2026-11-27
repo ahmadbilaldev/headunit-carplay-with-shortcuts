@@ -86,10 +86,21 @@ port's mode, not the CarPlay app:
 | `ip link` | has `ncm0` | no `ncm0` |
 | Log | `usbEventMonitor: enableCarplayFunc type 6` shortly after boot | that line is missing |
 
-The firmware's USB daemon switches the port once, around boot. When that is skipped, nothing later
-triggers it, and replugging does not help. Once the port is in CarPlay mode, unplugging and replugging
-works fine. **The only known recovery is a reboot with the phone plugged in** (`adb reboot`). Why the
-switch is skipped on some cold starts is not yet known.
+There are two different broken states, and they need different cures:
+
+| State | What the unit sees | Cure |
+|---|---|---|
+| A. Stuck in host mode | iPhone listed as an ordinary USB device, authenticating in a loop | Restart the unit with the phone left plugged in |
+| B. Port idle | No phone at all (`mode` is `b_idle`) | Unplug and replug the cable |
+
+State A has appeared after cold starts; its cause is not known. State B appears when the unit restarts
+while CarPlay is running, because the phone is then left holding the cable's host role. Plugging the
+phone in late is fine: three minutes after boot it went straight into CarPlay mode.
+
+The voice-key app handles both. A watchdog checks a minute after boot and 25 seconds after an iPhone
+attaches: in state A it restarts the unit once, with a ten-minute lockout. It never restarts when
+CarPlay is up. Every event is appended to
+`/sdcard/Android/data/dev.bilal.voicekey/files/carplay-diag.txt`.
 
 > **Do not call the USB daemon yourself.** It is a binder service (`usb_daemon`,
 > `com.autochips.usbd.IUSBDService`) with `switchToCarplay` and `resumeUSBOTG` methods, and an ordinary
@@ -158,6 +169,8 @@ app bundles the car client library, including the AIDL stubs with their transact
 | Single press | Front camera |
 | Double press (two within 350 ms) | CarPlay |
 | Long press (600 ms, fires while held) | Home |
+| Triple press | Fix CarPlay: opens it if the link is up, restarts the unit if it is stuck, says "replug" if no phone is seen |
+| Four presses | Restart the unit |
 
 - `KeyService` binds to the car service, registers for key 1050 at high priority, and counts presses.
   It runs as a foreground service.
@@ -196,6 +209,10 @@ What does come back is anything the system itself binds. So the app has:
   That wake is delayed 45 seconds so it does not compete with the unit's own start-up.
 
 Check with `adb shell dumpsys package <pkg> | grep stopped=` after a restart.
+
+The restart goes through the vendor car service: `ICar.getCarService("car_setting")`, then
+`ICarSetting.reboot(int)`, transaction 22, with 1 for an Android restart. Transaction 21 on that
+interface is factory reset, so check the numbers against your own firmware before reusing this.
 
 To change the actions, edit `onVoiceKey`, `onDoublePress` and `onLongPress` in `KeyService.java`. To
 handle another key, add its code to the array passed at registration.

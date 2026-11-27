@@ -40,6 +40,9 @@ public class KeyService extends Service implements ServiceConnection {
         bind();
         restoreHelpers();
         Log.e(TAG, "usb: " + UsbMode.state(this));
+        diag("service start");
+        registerReceiver(new Attach(this), new android.content.IntentFilter(android.hardware.usb.UsbManager.ACTION_USB_DEVICE_ATTACHED));
+        watchSoon("boot", 60000);
     }
 
     /** The firmware's shutdown force-stop clears our accessibility setting and stops the CarPlay watcher. */
@@ -75,7 +78,10 @@ public class KeyService extends Service implements ServiceConnection {
         Log.e(TAG, "bind car service -> " + ok);
     }
 
+    volatile IBinder carBinder;
+
     @Override public void onServiceConnected(ComponentName n, IBinder car) {
+        carBinder = car;
         try {
             Parcel d = Parcel.obtain(), r = Parcel.obtain();
             d.writeInterfaceToken(ICAR); d.writeString("car_input");
@@ -149,6 +155,100 @@ public class KeyService extends Service implements ServiceConnection {
     // (IUSBDService.switchToCarplay) crashed the kernel in usb_control_msg and rebooted the unit.
     // UsbMode now only reports state.
 
+    static final String ISETTING = "bw.car.settings.ICarSetting";
+    static final int TRANSACTION_REBOOT = 22;   // ICarSetting.reboot(int). 21 is factory reset: never change this number.
+    static final int REBOOT_OS = 1;             // 1 = restart Android (CarSettingManager.rebootOS), 0 = full unit reboot
+
+    /**
+     * Triple press: restart the unit through the vendor car service, the same call its own settings use.
+     * This is the recovery for CarPlay when the USB port was not switched at boot: keep the phone plugged in.
+     */
+    void restartUnit(String why) {
+        Log.e(TAG, "restart unit (" + why + "); " + UsbMode.state(this));
+        diag("restart: " + why);
+        FrontTap.armedUntil = 0;
+        toast("Restarting head unit\u2026");
+        try {
+            IBinder car = carBinder;
+            if (car == null) { Log.e(TAG, "car service not connected"); return; }
+            Parcel d = Parcel.obtain(), r = Parcel.obtain();
+            d.writeInterfaceToken(ICAR); d.writeString("car_setting");
+            car.transact(2, d, r, 0); r.readException();
+            IBinder setting = r.readStrongBinder();
+            d.recycle(); r.recycle();
+            if (setting == null) { Log.e(TAG, "no car_setting service"); return; }
+            d = Parcel.obtain(); r = Parcel.obtain();
+            d.writeInterfaceToken(ISETTING);
+            d.writeInt(REBOOT_OS);
+            setting.transact(TRANSACTION_REBOOT, d, r, 0); r.readException();
+            d.recycle(); r.recycle();
+            Log.e(TAG, "reboot requested");
+        } catch (Exception e) { Log.e(TAG, "reboot failed", e); }
+    }
+
+    void toast(String t) { try { android.widget.Toast.makeText(this, t, android.widget.Toast.LENGTH_LONG).show(); } catch (Exception e) { } }
+
+    /** One line per event in a file adb can read: /sdcard/Android/data/dev.bilal.voicekey/files/carplay-diag.txt */
+    void diag(String what) {
+        try {
+            java.io.File f = new java.io.File(getExternalFilesDir(null), "carplay-diag.txt");
+            if (f.length() > 200000) f.delete();
+            java.io.FileWriter w = new java.io.FileWriter(f, true);
+            w.write(new java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.US).format(new java.util.Date())
+                + " up=" + android.os.SystemClock.elapsedRealtime() / 1000 + "s " + what + " | " + UsbMode.state(this) + " " + CarPlay.describe() + "\n");
+            w.close();
+        } catch (Exception e) { }
+    }
+
+    // ---- CarPlay watchdog -----------------------------------------------------------------------
+    // "Stuck" = an iPhone is attached as an ordinary USB device but the port never went into carplay mode.
+    // A restart with the phone left plugged in has recovered that state every time. If CarPlay is already
+    // up, a restart makes things worse (the phone must then be replugged), so we never restart in that case.
+    static final long AUTO_RESTART_LOCKOUT_MS = 10 * 60 * 1000;
+    private Watch watch;
+    volatile int watchStep;
+
+    boolean stuck() { return UsbMode.iphoneInHostMode(this) && !UsbMode.switched(); }
+
+    void watchSoon(String why, long delayMs) {
+        if (watch == null) watch = new Watch(this);
+        watchStep = 0;
+        h.removeCallbacks(watch);
+        h.postDelayed(watch, delayMs);
+        Log.e(TAG, "carplay watchdog armed (" + why + ")");
+    }
+
+    void watchStep() {
+        if (!stuck()) { if (watchStep > 0) diag("recovered at step " + watchStep); return; }
+        watchStep++;
+        diag("stuck, step " + watchStep);
+        Log.e(TAG, "carplay stuck, step " + watchStep + "; " + UsbMode.state(this) + " " + CarPlay.describe());
+        if (watchStep == 1) {                       // give the firmware time, and use its own switch first
+            if (!CarPlay.isEnabled()) Log.e(TAG, "CarplayManager.enable() -> " + CarPlay.enable());
+            h.postDelayed(watch, 20000);
+        } else if (watchStep == 2) {
+            android.content.SharedPreferences p = getSharedPreferences("vk", 0);
+            long now = System.currentTimeMillis(), last = p.getLong("autoRestart", 0);
+            if (now - last < AUTO_RESTART_LOCKOUT_MS && now >= last) {
+                toast("CarPlay did not connect. Triple-press the voice button to restart.");
+                diag("stuck, auto restart locked out");
+            } else {
+                p.edit().putLong("autoRestart", now).commit();
+                toast("CarPlay did not connect. Restarting to fix it…");
+                h.postDelayed(new Restart(this, "auto: carplay stuck"), 2500);
+            }
+        }
+    }
+
+    /** Triple press: do the right thing for the state we are in. */
+    void onTriplePress() {
+        Log.e(TAG, "triple press; " + UsbMode.state(this));
+        diag("triple press");
+        if (UsbMode.switched()) { toast("CarPlay link is up. Opening CarPlay."); onDoublePress(); }
+        else if (UsbMode.iphoneInHostMode(this)) restartUnit("triple press: carplay stuck");
+        else toast("No iPhone detected. Unplug and replug the cable. Press 4 times to restart anyway.");
+    }
+
     void onVoiceKey() {
         Log.e(TAG, "voice key -> front camera");
         FrontTap.arm();
@@ -183,7 +283,7 @@ public class KeyService extends Service implements ServiceConnection {
     /** Counts presses; fires once no further press arrives within the gap. */
     static class Fire implements Runnable {
         final KeyService s; Fire(KeyService s) { this.s = s; }
-        public void run() { int n = s.presses; s.presses = 0; if (n >= 2) s.onDoublePress(); else s.onVoiceKey(); }
+        public void run() { int n = s.presses; s.presses = 0; if (n >= 4) s.restartUnit("four presses"); else if (n == 3) s.onTriplePress(); else if (n == 2) s.onDoublePress(); else s.onVoiceKey(); }
     }
     /** Fires while the key is still held down. */
     static class Hold implements Runnable {
@@ -193,5 +293,21 @@ public class KeyService extends Service implements ServiceConnection {
     static class WakeCarPlay implements Runnable {
         final KeyService s; WakeCarPlay(KeyService s) { this.s = s; }
         public void run() { s.wakeCarPlay(); }
+    }
+    static class Watch implements Runnable {
+        final KeyService s; Watch(KeyService s) { this.s = s; }
+        public void run() { s.watchStep(); }
+    }
+    static class Restart implements Runnable {
+        final KeyService s; final String why; Restart(KeyService s, String why) { this.s = s; this.why = why; }
+        public void run() { if (s.stuck()) s.restartUnit(why); }
+    }
+    /** An iPhone showing up as an ordinary USB device: check in a while whether CarPlay took the port. */
+    static class Attach extends android.content.BroadcastReceiver {
+        final KeyService s; Attach(KeyService s) { this.s = s; }
+        @Override public void onReceive(android.content.Context c, Intent i) {
+            android.hardware.usb.UsbDevice d = i.getParcelableExtra(android.hardware.usb.UsbManager.EXTRA_DEVICE);
+            if (d != null && d.getVendorId() == UsbMode.APPLE_VENDOR) { s.diag("iphone attached in host mode"); s.watchSoon("attach", 25000); }
+        }
     }
 }
