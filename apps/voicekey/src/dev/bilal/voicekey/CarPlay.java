@@ -15,5 +15,7 @@ final class CarPlay {
     }
     static boolean isEnabled() { return Boolean.TRUE.equals(call("isEnabled")); }
     static Object enable() { return call("enable"); }
+    /** Ends the session and returns the USB port to the unit, through the unit's own CarPlay service. */
+    static Object disable() { return call("disable"); }
     static String describe() { return "enabled=" + call("isEnabled") + " state=" + call("getEnableState"); }
 }

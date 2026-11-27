@@ -91,7 +91,7 @@ There are two different broken states, and they need different cures:
 | State | What the unit sees | Cure |
 |---|---|---|
 | A. Stuck in host mode | iPhone listed as an ordinary USB device, authenticating in a loop | Restart the unit with the phone left plugged in |
-| B. Port idle | No phone at all (`mode` is `b_idle`) | Unplug and replug the cable |
+| B. Port idle | No phone at all (`mode` is `b_idle`) | Unplug and replug the cable, or a full unit restart |
 
 State A has appeared after cold starts; its cause is not known. State B appears when the unit restarts
 while CarPlay is running, because the phone is then left holding the cable's host role. Plugging the
@@ -211,7 +211,9 @@ What does come back is anything the system itself binds. So the app has:
 Check with `adb shell dumpsys package <pkg> | grep stopped=` after a restart.
 
 The restart goes through the vendor car service: `ICar.getCarService("car_setting")`, then
-`ICarSetting.reboot(int)`, transaction 22, with 1 for an Android restart. Transaction 21 on that
+`ICarSetting.reboot(int)`, transaction 22, with 0 for a full unit restart. Use 0, not 1: after an
+Android-only restart (1, or `adb reboot`) with CarPlay running, the phone was not detected until the
+cable was replugged, while after a full restart it was detected at boot. Transaction 21 on that
 interface is factory reset, so check the numbers against your own firmware before reusing this.
 
 To change the actions, edit `onVoiceKey`, `onDoublePress` and `onLongPress` in `KeyService.java`. To

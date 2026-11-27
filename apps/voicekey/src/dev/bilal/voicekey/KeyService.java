@@ -157,12 +157,16 @@ public class KeyService extends Service implements ServiceConnection {
 
     static final String ISETTING = "bw.car.settings.ICarSetting";
     static final int TRANSACTION_REBOOT = 22;   // ICarSetting.reboot(int). 21 is factory reset: never change this number.
-    static final int REBOOT_OS = 1;             // 1 = restart Android (CarSettingManager.rebootOS), 0 = full unit reboot
+    // 0 = full unit restart (CarSettingManager.reboot), 1 = Android only (rebootOS). Use 0: after an Android-only
+    // restart with CarPlay running, the phone is not detected until the cable is replugged; after a full one it is.
+    static final int REBOOT_OS = 0;
 
     /**
      * Triple press: restart the unit through the vendor car service, the same call its own settings use.
      * This is the recovery for CarPlay when the USB port was not switched at boot: keep the phone plugged in.
      */
+    volatile int rebootType = REBOOT_OS;
+
     void restartUnit(String why) {
         Log.e(TAG, "restart unit (" + why + "); " + UsbMode.state(this));
         diag("restart: " + why);
@@ -179,7 +183,7 @@ public class KeyService extends Service implements ServiceConnection {
             if (setting == null) { Log.e(TAG, "no car_setting service"); return; }
             d = Parcel.obtain(); r = Parcel.obtain();
             d.writeInterfaceToken(ISETTING);
-            d.writeInt(REBOOT_OS);
+            d.writeInt(rebootType);
             setting.transact(TRANSACTION_REBOOT, d, r, 0); r.readException();
             d.recycle(); r.recycle();
             Log.e(TAG, "reboot requested");
@@ -259,7 +263,11 @@ public class KeyService extends Service implements ServiceConnection {
         } catch (Exception e) { Log.e(TAG, "camera start failed", e); }
     }
 
-    @Override public int onStartCommand(Intent i, int f, int id) { return START_STICKY; }
+    @Override public int onStartCommand(Intent i, int f, int id) {
+        // debug: am broadcast -n dev.bilal.voicekey/.UsbMode --ei reboot 0|1
+        if (i != null && i.hasExtra("reboot")) { rebootType = i.getIntExtra("reboot", REBOOT_OS) == 1 ? 1 : 0; restartUnit("debug type " + rebootType); rebootType = REBOOT_OS; }
+        return START_STICKY;
+    }
     @Override public IBinder onBind(Intent i) { return null; }
 
     /** bw.car.input.ICarInputListener: transaction 2 = onKeyEvent(KeyEvent). */
