@@ -42,11 +42,14 @@ button or plugging in the real phone. Read the repo README for the full findings
 7. **Audio.** If music is silent, check `dumpsys media_session` and the unit's source
    (`settings get system bw_current_source_name`). The phone often keeps playing over Bluetooth:
    have the owner open BT Music, or choose the CarPlay output on the phone.
-8. **If CarPlay is missing after a cold start**, check the USB mode (`getprop sys.usb.state` should be
-   `carplay`, with an `ncm0` interface). If it is `adb`, the firmware skipped its boot-time switch:
-   reboot with the phone plugged in. Never call the vendor USB daemon (`usb_daemon`) to force the
-   switch; that crashed the kernel on the tested unit. Do not present a theory as the cause until a
-   failing boot and a working boot have been compared.
+8. **If CarPlay does not appear**, read the port state before doing anything:
+   `getprop sys.usb.state` (`carplay` when working), the `musb-hdrc` `mode` file, and whether the
+   iPhone is listed in `dumpsys usb`. Phone listed but state `adb`: stuck in host mode, cured by a
+   restart with the phone plugged in. Phone not listed and mode `b_idle`: replug the cable. Use a full
+   unit restart, not `adb reboot`, when CarPlay is running. Never call the vendor USB daemon
+   (`usb_daemon`) to force the switch: that crashed the kernel on the tested unit.
+   Compare a failing boot with a working one before naming a cause, test each theory directly, and say
+   which theories were ruled out. Several plausible ones were wrong here.
 9. Leave wireless CarPlay alone unless the owner asks, and then explain it needs root and a `/vendor`
    edit before doing anything.
 

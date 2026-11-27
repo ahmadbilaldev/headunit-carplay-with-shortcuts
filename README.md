@@ -5,7 +5,10 @@ Two things an aftermarket Android head unit could already do but shipped without
 1. **Native wired Apple CarPlay**, using the Apple authentication chip already on the board. No dongle,
    no root.
 2. **Steering-wheel voice button shortcuts**: single press for the front camera, double press for
-   CarPlay, long press for Home. An ordinary app, no root, no system signing.
+   CarPlay, triple press to fix CarPlay, four presses to restart the unit, long press for Home.
+   An ordinary app, no root, no system signing.
+3. **A CarPlay watchdog** that notices when the unit fails to hand the USB port to the phone and
+   restarts it once, by itself.
 
 Worked out on a **2023 Honda Civic RS Turbo** fitted with a **BWIC "Yato1 B100"** head unit (Autochips AC8257, Android 9, `OS_Yato1_B100_01_V2.00.23`).
 The debloat, launcher, icons and widgets for the same unit are in
@@ -13,6 +16,10 @@ The debloat, launcher, icons and widgets for the same unit are in
 it has the snapshot and the list of packages that must never be disabled.
 
 Screenshots of CarPlay running are still to be added.
+
+**Status, 27 November 2026:** CarPlay, all five gestures and both restart paths were tested on the car
+and work. The automatic restart has not yet met a real stuck cold start. One cause is still unknown and
+is described under [When CarPlay does not appear](#when-carplay-does-not-appear).
 
 ## 1. Wired CarPlay
 
@@ -70,37 +77,59 @@ Undo: `pm uninstall app.carplayscreen`, `settings delete global carplay_on`,
 | Touch | Works |
 | Maps and navigation prompts | Work; prompts play through CarPlay's own audio stream |
 | Music | Plays over **Bluetooth**, with the unit's source set to BT Music |
-| Auto-open on plug-in | The screen app's watcher does this; on the first boot it had to be opened by hand |
+| Auto-open on plug-in | Works, including a phone plugged in minutes after start-up |
+| Unplug and replug | Works; the port drops back to ordinary mode when unplugged and switches again on plug-in, in about a second |
 | Siri, calls | Not yet tested |
 | Wireless CarPlay | Off. Needs root and an edit to `/vendor/build.prop`; not attempted |
 
-### Known problem: no CarPlay after a cold start
+### When CarPlay does not appear
 
-On two cold starts the phone authenticated in a loop and CarPlay never appeared. The cause is the USB
-port's mode, not the CarPlay app:
+Wired CarPlay needs the unit's USB port handed over to the phone. The firmware's USB daemon does this
+each time an iPhone is plugged in: the phone appears for a moment as an ordinary USB device, then the
+port switches. You can see which side of that you are on:
 
-| | Working | Broken |
+| | Working | Not working |
 |---|---|---|
 | `getprop sys.usb.state` | `carplay` | `adb` |
-| `cat /sys/devices/platform/*/musb-hdrc*/mode` | `b_peripheral` | `a_host` |
+| `cat /sys/devices/platform/*/musb-hdrc*/mode` | `b_peripheral` | `a_host` or `b_idle` |
 | `ip link` | has `ncm0` | no `ncm0` |
-| Log | `usbEventMonitor: enableCarplayFunc type 6` shortly after boot | that line is missing |
+| Log at boot | `usbEventMonitor: enableCarplayFunc type 6` | |
 
-There are two different broken states, and they need different cures:
+Two different broken states turned up, and they need different cures:
 
-| State | What the unit sees | Cure |
-|---|---|---|
-| A. Stuck in host mode | iPhone listed as an ordinary USB device, authenticating in a loop | Restart the unit with the phone left plugged in |
-| B. Port idle | No phone at all (`mode` is `b_idle`) | Unplug and replug the cable, or a full unit restart |
+| State | What the unit sees | Cure | Seen |
+|---|---|---|---|
+| A. Stuck in host mode | iPhone listed as an ordinary USB device (`a_host`), authenticating in a loop: `Authentificate Success`, then `invalid message`, every few seconds | Restart the unit with the phone left plugged in | After two cold starts. Cured 3 times out of 3 |
+| B. Port idle | No phone at all (`b_idle`) | Unplug and replug, or a full unit restart | After an Android-only restart while CarPlay was running. Reproduced 2 times out of 2 |
 
-State A has appeared after cold starts; its cause is not known. State B appears when the unit restarts
-while CarPlay is running, because the phone is then left holding the cable's host role. Plugging the
-phone in late is fine: three minutes after boot it went straight into CarPlay mode.
+What was ruled out for state A, each by a direct test:
 
-The voice-key app handles both. A watchdog checks a minute after boot and 25 seconds after an iPhone
-attaches: in state A it restarts the unit once, with a ten-minute lockout. It never restarts when
-CarPlay is up. Every event is appended to
+- **Start order of the CarPlay service and the screen app.** A failed boot had them in the "good" order.
+- **Plugging the phone in late.** A phone plugged in three minutes after boot connected normally.
+- **The CarPlay service having been restarted.** Killing it in a working state re-arms it by itself.
+- **The `usb_host_charging_bw` setting.** It is only a status flag the vendor source app writes.
+
+So the cause of state A is still unknown. It has only been seen on cold starts.
+
+**The two kinds of restart matter.** The car service's `reboot(int)` takes 0 for a full unit restart and
+1 for Android only. After an Android-only restart (1, or `adb reboot`) with CarPlay running, the phone
+keeps the cable's host role and the unit boots into state B. After a full restart (0) the phone was
+detected 19 seconds into boot and CarPlay came up without a replug.
+
+**What the app does about it.** `apps/voicekey` runs a watchdog a minute after boot and 25 seconds
+after an iPhone attaches. If the phone is attached but the port never switched (state A), it shows a
+message and does a full restart, once, with a ten-minute lockout. It never restarts while CarPlay is
+up. Each check, attach, press and restart is appended, with the port and CarPlay state, to
 `/sdcard/Android/data/dev.bilal.voicekey/files/carplay-diag.txt`.
+
+Things an ordinary app can and cannot do here:
+
+| Call | Result |
+|---|---|
+| `CarplayManager.isEnabled()`, `getEnableState()` | Work; 2 means on |
+| `CarplayManager.enable()`, `disable()` | `SecurityException`: reserved for system apps |
+| `ICarSetting.reboot(int)` through the car service | Works |
+| The USB daemon, `usb_daemon` | Reachable, but see the warning below |
 
 > **Do not call the USB daemon yourself.** It is a binder service (`usb_daemon`,
 > `com.autochips.usbd.IUSBDService`) with `switchToCarplay` and `resumeUSBOTG` methods, and an ordinary
@@ -167,10 +196,12 @@ app bundles the car client library, including the AIDL stubs with their transact
 | Gesture | Action |
 |---|---|
 | Single press | Front camera |
-| Double press (two within 350 ms) | CarPlay |
-| Long press (600 ms, fires while held) | Home |
+| Double press (two within 350 ms of each other) | CarPlay |
 | Triple press | Fix CarPlay: opens it if the link is up, restarts the unit if it is stuck, says "replug" if no phone is seen |
-| Four presses | Restart the unit |
+| Four presses | Restart the whole unit |
+| Long press (600 ms, fires while held) | Home |
+
+All five were tested with real presses on the car.
 
 - `KeyService` binds to the car service, registers for key 1050 at high priority, and counts presses.
   It runs as a foreground service.
