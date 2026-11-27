@@ -74,6 +74,29 @@ Undo: `pm uninstall app.carplayscreen`, `settings delete global carplay_on`,
 | Siri, calls | Not yet tested |
 | Wireless CarPlay | Off. Needs root and an edit to `/vendor/build.prop`; not attempted |
 
+### Known problem: no CarPlay after a cold start
+
+On two cold starts the phone authenticated in a loop and CarPlay never appeared. The cause is the USB
+port's mode, not the CarPlay app:
+
+| | Working | Broken |
+|---|---|---|
+| `getprop sys.usb.state` | `carplay` | `adb` |
+| `cat /sys/devices/platform/*/musb-hdrc*/mode` | `b_peripheral` | `a_host` |
+| `ip link` | has `ncm0` | no `ncm0` |
+| Log | `usbEventMonitor: enableCarplayFunc type 6` shortly after boot | that line is missing |
+
+The firmware's USB daemon switches the port once, around boot. When that is skipped, nothing later
+triggers it, and replugging does not help. Once the port is in CarPlay mode, unplugging and replugging
+works fine. **The only known recovery is a reboot with the phone plugged in** (`adb reboot`). Why the
+switch is skipped on some cold starts is not yet known.
+
+> **Do not call the USB daemon yourself.** It is a binder service (`usb_daemon`,
+> `com.autochips.usbd.IUSBDService`) with `switchToCarplay` and `resumeUSBOTG` methods, and an ordinary
+> app can reach it. I tried using them as an automatic repair. `resumeUSBOTG` left the port idle with
+> the phone undetected, and a later `switchToCarplay` crashed the kernel (`usb_submit_urb` via
+> `usb_control_msg`, boot reason `kernel_panic`) and rebooted the unit. That code has been removed.
+
 ### Things that got in the way
 
 - **Flipping only `system carplay_on` does nothing**, and nothing happens at all until a reboot.
@@ -170,11 +193,7 @@ What does come back is anything the system itself binds. So the app has:
 - `KeyService.restoreHelpers()`, which switches the accessibility helper back on (that is what the
   `WRITE_SECURE_SETTINGS` grant is for) and sends an explicit broadcast to the CarPlay screen app's
   boot receiver, which wakes a stopped app, so CarPlay auto-open works again.
-  That wake is delayed 45 seconds on purpose. Waking the watcher straight away made it start the
-  CarPlay service on demand, before the system had started it normally, and the service then never
-  began a session: the phone authenticated in a loop, no `ncm0` link appeared and the screen stayed
-  black until a reboot. Comparing process IDs shows it: on a good boot `com.autochips.carplay` has a
-  lower PID than the screen app.
+  That wake is delayed 45 seconds so it does not compete with the unit's own start-up.
 
 Check with `adb shell dumpsys package <pkg> | grep stopped=` after a restart.
 

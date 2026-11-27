@@ -42,7 +42,12 @@ button or plugging in the real phone. Read the repo README for the full findings
 7. **Audio.** If music is silent, check `dumpsys media_session` and the unit's source
    (`settings get system bw_current_source_name`). The phone often keeps playing over Bluetooth:
    have the owner open BT Music, or choose the CarPlay output on the phone.
-8. Leave wireless CarPlay alone unless the owner asks, and then explain it needs root and a `/vendor`
+8. **If CarPlay is missing after a cold start**, check the USB mode (`getprop sys.usb.state` should be
+   `carplay`, with an `ncm0` interface). If it is `adb`, the firmware skipped its boot-time switch:
+   reboot with the phone plugged in. Never call the vendor USB daemon (`usb_daemon`) to force the
+   switch; that crashed the kernel on the tested unit. Do not present a theory as the cause until a
+   failing boot and a working boot have been compared.
+9. Leave wireless CarPlay alone unless the owner asks, and then explain it needs root and a `/vendor`
    edit before doing anything.
 
 ## B. Remapping a steering-wheel or panel key

@@ -39,6 +39,7 @@ public class KeyService extends Service implements ServiceConnection {
         listener = new Listener(this);
         bind();
         restoreHelpers();
+        Log.e(TAG, "usb: " + UsbMode.state(this));
     }
 
     /** The firmware's shutdown force-stop clears our accessibility setting and stops the CarPlay watcher. */
@@ -143,6 +144,10 @@ public class KeyService extends Service implements ServiceConnection {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } catch (Exception e) { Log.e(TAG, "carplay start failed", e); }
     }
+
+    // CarPlay USB-mode repair was removed in 1.8: asking the vendor USB daemon to switch the port
+    // (IUSBDService.switchToCarplay) crashed the kernel in usb_control_msg and rebooted the unit.
+    // UsbMode now only reports state.
 
     void onVoiceKey() {
         Log.e(TAG, "voice key -> front camera");
