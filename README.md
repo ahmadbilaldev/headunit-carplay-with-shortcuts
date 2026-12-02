@@ -14,6 +14,7 @@ Two things an aftermarket Android head unit could already do but shipped without
    restarts it once, by itself.
 
 Worked out on a **2023 Honda Civic RS Turbo** fitted with a **BWIC "Yato1 B100"** head unit (Autochips AC8257, Android 9, `OS_Yato1_B100_01_V2.00.23`).
+
 ## Quick start
 
 1. Connect your car head unit and your laptop to the same Wi-Fi.
