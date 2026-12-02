@@ -1,4 +1,4 @@
-# Head Unit Enabler
+# HondaPlay
 
 One app that does on the head unit what the rest of this repo does from a laptop: check that the unit
 can do wired CarPlay, turn it on, show the phone's screen, and turn it all off again. Meant for people
@@ -9,8 +9,8 @@ who will not open a terminal.
 
 ## What the user does
 
-1. Copy `HeadUnitEnabler.apk` to the unit (USB stick or download) and install it.
-2. Open **Head Unit Enabler** and tap **Check my unit**. This only reads.
+1. Copy `HondaPlay.apk` to the unit (USB stick or download) and install it.
+2. Open **HondaPlay** and tap **Check my unit**. This only reads.
 3. If the unit is supported, tap **Turn on**, then **Restart unit**.
 4. After the restart, plug the iPhone in by cable.
 

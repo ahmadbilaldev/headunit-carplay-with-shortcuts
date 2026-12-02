@@ -11,5 +11,5 @@ javac -source 1.8 -target 1.8 -bootclasspath "$AJ" -nowarn -d "$OUT/classes" "$D
 "$BT/d8" --release --lib "$AJ" --min-api 26 --output "$OUT/dex" $(find "$OUT/classes" -name '*.class')
 (cd "$OUT/dex" && zip -q -u ../unsigned.apk classes.dex)
 "$BT/zipalign" -p -f 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
-"$BT/apksigner" sign --ks "${KS:-$HOME/.android/debug.keystore}" --ks-pass "pass:${KS_PASS:-android}" --out "$OUT/HeadUnitEnabler.apk" "$OUT/aligned.apk"
-ls -la "$OUT/HeadUnitEnabler.apk"
+"$BT/apksigner" sign --ks "${KS:-$HOME/.android/debug.keystore}" --ks-pass "pass:${KS_PASS:-android}" --out "$OUT/HondaPlay.apk" "$OUT/aligned.apk"
+ls -la "$OUT/HondaPlay.apk"

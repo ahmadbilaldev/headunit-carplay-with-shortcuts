@@ -21,7 +21,7 @@ import android.widget.Toast;
  * "plugged in but never handed over" state, and (optionally) handles the steering-wheel voice key.
  */
 public class CoreService extends Service implements Link.Events, CarService.Keys {
-    static final String TAG = "HeadUnitEnabler";
+    static final String TAG = "HondaPlay";
     static final long CHECK_AFTER_BOOT_MS = 60000, CHECK_AFTER_ATTACH_MS = 25000, RECHECK_MS = 20000, LOCKOUT_MS = 10 * 60 * 1000;
     static final long MULTI_PRESS_GAP_MS = 350, LONG_PRESS_MS = 600;
     static volatile CoreService self;
@@ -37,7 +37,7 @@ public class CoreService extends Service implements Link.Events, CarService.Keys
         super.onCreate();
         self = this;
         NotificationManager nm = getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel("core", "Head Unit Enabler", NotificationManager.IMPORTANCE_MIN));
+        nm.createNotificationChannel(new NotificationChannel("core", "HondaPlay", NotificationManager.IMPORTANCE_MIN));
         startForeground(11, new Notification.Builder(this, "core").setSmallIcon(android.R.drawable.ic_menu_directions).setContentTitle("Phone screen ready").build());
         Log.e(TAG, "start; listen=" + Link.listen(this) + " " + Unit.describe(this));
         car = new CarService(this, Prefs.shortcuts(this) ? this : null);
@@ -75,7 +75,7 @@ public class CoreService extends Service implements Link.Events, CarService.Keys
             Prefs.p(this).edit().putLong("lastAutoRestart", now).commit();
             toast("The phone did not connect. Restarting to fix it…");
             h.postDelayed(new Task(this, Task.RESTART_IF_STUCK), 2500);
-        } else toast("The phone did not connect. Open Head Unit Enabler and tap Restart unit.");
+        } else toast("The phone did not connect. Open HondaPlay and tap Restart unit.");
     }
 
     void restartUnit(String why) {

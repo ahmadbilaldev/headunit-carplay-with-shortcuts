@@ -44,7 +44,7 @@ public class SetupActivity extends Activity implements View.OnClickListener, Com
         root.setPadding(pad, pad, pad, pad);
         root.setBackgroundColor(BG);
 
-        root.addView(text("Head Unit Enabler", 24, TEXT, true));
+        root.addView(text("HondaPlay", 24, TEXT, true));
         root.addView(text("Turns on the wired phone projection this head unit already has. Experimental. "
             + "Nothing is flashed or removed, and Turn off puts every setting back.", 14, DIM, false));
         root.addView(text(Unit.model(), 13, DIM, false));
