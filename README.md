@@ -1,5 +1,8 @@
 # headunit-carplay-with-shortcuts
 
+> **Heads up:** this is experimental. It currently works fine. It works best if you plug your phone in
+> after starting the car.
+
 Two things an aftermarket Android head unit could already do but shipped without:
 
 1. **Native wired Apple CarPlay**, using the Apple authentication chip already on the board. No dongle,
@@ -11,9 +14,17 @@ Two things an aftermarket Android head unit could already do but shipped without
    restarts it once, by itself.
 
 Worked out on a **2023 Honda Civic RS Turbo** fitted with a **BWIC "Yato1 B100"** head unit (Autochips AC8257, Android 9, `OS_Yato1_B100_01_V2.00.23`).
-The debloat, launcher, icons and widgets for the same unit are in
-[clean-your-headunit-skill](https://github.com/ahmadbilaldev/clean-your-headunit-skill). Do that first:
-it has the snapshot and the list of packages that must never be disabled.
+## Quick start
+
+1. Connect your car head unit and your laptop to the same Wi-Fi.
+2. Get a coding AI agent, such as Claude Code, Codex, Command Code, opencode or similar. Give it the
+   link to this repo and ask it to implement it on your head unit.
+
+**Optional:** if you also want a cleaner head unit with a modern look, the debloat, launcher, icons and
+widgets for the same unit are in
+[clean-your-headunit-skill](https://github.com/ahmadbilaldev/clean-your-headunit-skill). You don't need
+it for CarPlay or the shortcuts. It is useful to read either way for its list of packages that must
+never be disabled.
 
 Screenshots of CarPlay running are still to be added.
 
