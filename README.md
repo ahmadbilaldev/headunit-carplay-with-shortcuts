@@ -21,6 +21,9 @@ Worked out on a **2023 Honda Civic RS Turbo** fitted with a **BWIC "Yato1 B100"*
 2. Get a coding AI agent, such as Claude Code, Codex, Command Code, opencode or similar. Give it the
    link to this repo and ask it to implement it on your head unit.
 
+**No laptop?** There is a draft one-app installer in [`apps/enabler`](apps/enabler). It has not been run
+on a head unit yet.
+
 **Optional:** if you also want a cleaner head unit with a modern look, the debloat, launcher, icons and
 widgets for the same unit are in
 [clean-your-headunit-skill](https://github.com/ahmadbilaldev/clean-your-headunit-skill). You don't need
