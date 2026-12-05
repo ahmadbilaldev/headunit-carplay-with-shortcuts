@@ -52,15 +52,20 @@ final class Setup {
         String cfg = Unit.prop("persist.carplay.i2c.slave_addr");
         int want = -1; try { want = Integer.parseInt(cfg.trim()); } catch (Exception e) { }
         String out = "";
-        for (int i = 0; i < 3; i++) out += a.shell("i2cdetect -y -r 6 0x10 0x11 2>&1") + "\n";   // the chip sleeps: ask a few times
-        Item v = chipVerdict(out, want);
+        for (int i = 0; i < 5; i++) out += a.shell("i2cdetect -y -r 6 0x10 0x11 2>&1") + "\n";   // the chip sleeps: ask several times
+        // The unit reads the chip itself at boot and logs it; that counts even when the probe sees nothing.
+        boolean seenAtBoot = a.shell("logcat -d | grep -c 'MFICp]read result 1'").trim().matches("[1-9][0-9]*");
+        Item v = chipVerdict(out, want, seenAtBoot);
         r.add(v.name, v.status, v.detail);
     }
 
     /** Pure: turns i2cdetect output and the configured address into a verdict. */
-    static Item chipVerdict(String out, int want) {
+    /** An empty probe is "unknown", never "no chip": the chip sleeps and ignores most probes. */
+    static Item chipVerdict(String out, int want, boolean seenAtBoot) {
         String n = "Authentication chip";
-        if (out.contains("not found") || out.contains("inaccessible") || out.contains("No such file")) return new Item(n, WARN, "cannot probe on this unit");
+        String boot = seenAtBoot ? "the unit found it at boot" : null;
+        if (out.contains("not found") || out.contains("inaccessible") || out.contains("No such file") || out.contains("denied"))
+            return seenAtBoot ? new Item(n, OK, boot) : new Item(n, WARN, "cannot probe on this unit; plugging the phone in will tell");
         boolean at10 = false, at11 = false, sawRow = false;
         for (String line : out.split("\n")) {
             if (!line.startsWith("10:")) continue;
@@ -69,10 +74,10 @@ final class Setup {
             if (t.length > 0 && t[0].equalsIgnoreCase("10")) at10 = true;
             for (String x : t) if (x.equalsIgnoreCase("11")) at11 = true;
         }
-        if (!sawRow) return new Item(n, WARN, "probe gave no answer");
+        if (!sawRow) return seenAtBoot ? new Item(n, OK, boot) : new Item(n, WARN, "probe gave no answer; plugging the phone in will tell");
         if (at10 && at11) return new Item(n, WARN, "answers at both addresses; configured " + want);
         int found = at11 ? 0x11 : at10 ? 0x10 : -1;
-        if (found < 0) return new Item(n, WARN, "did not answer (it may be asleep; check again)");
+        if (found < 0) return seenAtBoot ? new Item(n, OK, boot + " (asleep now)") : new Item(n, WARN, "did not answer. It sleeps, so this is not a no: check again, or plug the phone in");
         if (found == want) return new Item(n, OK, "answers at 0x" + Integer.toHexString(found) + ", as configured");
         return new Item(n, FAIL, "answers at 0x" + Integer.toHexString(found) + " but the firmware is set to " + want + ". Fixing that needs root: not supported");
     }

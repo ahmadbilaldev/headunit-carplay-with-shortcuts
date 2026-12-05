@@ -80,13 +80,17 @@ public class SelfTest {
         eq("closed port", r3, "unreachable");
 
         String hdr = "     0  1  2  3  4  5  6  7  8  9  a  b  c  d  e  f\n";
-        eq("chip at 0x11, configured 17", Setup.chipVerdict(hdr + "10: -- 11\n", 17).status, Setup.OK);
-        eq("chip at 0x10, configured 17 (needs root)", Setup.chipVerdict(hdr + "10: 10 --\n", 17).status, Setup.FAIL);
-        eq("chip at 0x10, configured 16", Setup.chipVerdict(hdr + "10: 10 --\n", 16).status, Setup.OK);
-        eq("chip asleep", Setup.chipVerdict(hdr + "10: -- --\n", 17).status, Setup.WARN);
-        eq("answers once in three tries", Setup.chipVerdict(hdr + "10: -- --\n" + hdr + "10: -- 11\n" + hdr + "10: -- --\n", 17).status, Setup.OK);
-        eq("no i2cdetect", Setup.chipVerdict("/system/bin/sh: i2cdetect: not found\n", 17).status, Setup.WARN);
-        eq("both answer", Setup.chipVerdict(hdr + "10: 10 11\n", 17).status, Setup.WARN);
+        eq("chip at 0x11, configured 17", Setup.chipVerdict(hdr + "10: -- 11\n", 17, false).status, Setup.OK);
+        eq("chip at 0x10, configured 17 (needs root)", Setup.chipVerdict(hdr + "10: 10 --\n", 17, false).status, Setup.FAIL);
+        eq("chip at 0x10, configured 16", Setup.chipVerdict(hdr + "10: 10 --\n", 16, false).status, Setup.OK);
+        eq("chip asleep", Setup.chipVerdict(hdr + "10: -- --\n", 17, false).status, Setup.WARN);
+        eq("answers once in three tries", Setup.chipVerdict(hdr + "10: -- --\n" + hdr + "10: -- 11\n" + hdr + "10: -- --\n", 17, false).status, Setup.OK);
+        eq("no i2cdetect", Setup.chipVerdict("/system/bin/sh: i2cdetect: not found\n", 17, false).status, Setup.WARN);
+        eq("both answer", Setup.chipVerdict(hdr + "10: 10 11\n", 17, false).status, Setup.WARN);
+        eq("asleep, but seen at boot", Setup.chipVerdict(hdr + "10: -- --\n", 17, true).status, Setup.OK);
+        eq("no i2cdetect, but seen at boot", Setup.chipVerdict("/system/bin/sh: i2cdetect: not found\n", 17, true).status, Setup.OK);
+        eq("wrong address still refused even if seen at boot", Setup.chipVerdict(hdr + "10: 10 --\n", 17, true).status, Setup.FAIL);
+        eq("an empty probe never fails the unit", Setup.chipVerdict(hdr + "10: -- --\n", 17, false).status == Setup.FAIL, false);
         System.out.println(fails == 0 ? "ALL PASSED" : fails + " FAILED");
         System.exit(fails == 0 ? 0 : 1);
     }

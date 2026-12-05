@@ -24,7 +24,7 @@ shell commands a laptop would:
 
 | When | Commands |
 |---|---|
-| Check | `id`, `i2cdetect -y -r 6 0x10 0x11`, `settings get global/system carplay_on` |
+| Check | `id`, `i2cdetect -y -r 6 0x10 0x11`, `logcat -d` filtered for the chip's boot line, `settings get global/system carplay_on` |
 | Turn on | `settings put global carplay_on 1`, `settings put system carplay_on 1`, `cmd notification allow_listener <this app>` |
 | Turn off | restores both settings, `cmd notification disallow_listener <this app>` |
 | Restart, on units without the BWIC car service | `reboot` |
@@ -39,8 +39,12 @@ All of these must hold, or the app reports "not supported" and changes nothing:
 - the firmware has the `com.autochips.carplay` service and `ro.atc.carplay.support=1`
 - the vendor projection manager class is present
 - the debug port is reachable
-- the Apple authentication chip answers at the address the firmware is configured for. If it answers
-  at the other address, fixing that needs root, so the app refuses
+- the Apple authentication chip does not answer at the *wrong* address. If it answers at the address
+  the firmware is not set to, fixing that needs root, so the app refuses
+
+The chip sleeps and ignores most probes, so the app asks five times and also checks whether the unit
+found it at boot. If neither shows it, that is reported as a warning, not a refusal: plugging the phone
+in is what settles it.
 
 ## What runs afterwards
 
@@ -68,7 +72,8 @@ apps/enabler/test/run.sh                # desktop self-test, no unit needed
 ```
 
 The self-test runs the ADB client against a fake debug port (normal session, two commands on one
-connection, empty output, authorisation demanded, closed port) and the chip verdicts.
+connection, empty output, authorisation demanded, closed port) and the chip verdicts, including that
+an empty probe never marks a unit as unsupported.
 
 ## Not yet verified on a unit
 
