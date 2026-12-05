@@ -48,14 +48,29 @@ The method is from [riazosama/headunit-carplay](https://github.com/riazosama/hea
 for the sibling Yato1 A100 board. On the B100 it turned out simpler: **root was never needed**, because
 the chip address was already right and every setting involved is writable from the ADB shell.
 
-### Is the hardware there? Four read-only checks
+### Is the hardware there? Read-only checks
 
 ```bash
 adb shell 'pm list packages | grep -E "autochips.carplay"'      # the CarPlay service
 adb shell 'getprop | grep -E "ro.atc.carplay|persist.carplay"'  # support=1, slave_addr, client.package
-adb shell 'for i in 1 2 3; do i2cdetect -y -r 6 0x10 0x11; done' # the Apple MFi chip on bus 6
-adb logcat -d | grep -E "MFICp|IAPAuth|Authentificate"           # the chip being read at boot
+# the Apple MFi chip: ask five times, both addresses
+adb shell 'for i in 1 2 3 4 5; do i2cdetect -y -r 6 0x10 0x11 2>&1 | grep "^10:"; done'
+# what the unit itself found at boot (run within a minute or two of a restart)
+adb logcat -d | grep -E "MFICp|IAPAuth|Authentificate"
 ```
+
+**"Chip not found" is usually a false alarm.** The chip sleeps and ignores most probes, so one empty
+result means nothing. A second owner's agent stopped here with "MFi chip not found" on a unit that
+then worked. Read the evidence like this:
+
+| Evidence | Meaning |
+|---|---|
+| Any one of the five probes shows `10` or `11` | The chip is there |
+| Boot log has `[MFICp]read result 1` and a `slave address` line | The chip is there, whatever the probe says. The log buffer is small, so restart the unit and look straight away |
+| The address that answers differs from `persist.carplay.i2c.slave_addr` (decimal: 16 = `0x10`, 17 = `0x11`) | Chip present, firmware pointing at the wrong address. Changing that property needs root; see the riazosama project |
+| No `i2cdetect`, or permission denied | Unknown, not "no". Go by the boot log |
+| Nothing from the probe and nothing in the boot log | Still not proof. The steps below are reversible, so do them and plug the phone in: `Authentificate Success` in the log settles it |
+| The phone is plugged in and the log only ever shows authentication errors, never `Authentificate Success` | No working chip. Native CarPlay is not possible on that unit |
 
 | Finding on the B100 | Value |
 |---|---|

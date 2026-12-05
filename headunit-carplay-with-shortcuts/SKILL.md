@@ -23,13 +23,19 @@ button or plugging in the real phone. Read the repo README for the full findings
 
 ## A. Wired CarPlay
 
-1. **Check the hardware, read-only.** All four must hold, or stop and say CarPlay cannot be enabled:
-   - `pm list packages | grep autochips.carplay` finds the service.
-   - `getprop ro.atc.carplay.support` is 1.
-   - `i2cdetect -y -r 6 0x10 0x11` (run a few times; the chip sleeps) shows the MFi chip. Its address
-     must equal `persist.carplay.i2c.slave_addr` (decimal). If it differs, changing that property
-     needs root: stop and tell the owner.
-   - The boot log shows the iAP layer reading the chip.
+1. **Check the hardware, read-only.**
+   - Required: `pm list packages | grep autochips.carplay` finds the service, and
+     `getprop ro.atc.carplay.support` is 1. Without both, stop: the repo does not apply.
+   - The Apple MFi chip. Probe five times, both addresses:
+     `for i in 1 2 3 4 5; do i2cdetect -y -r 6 0x10 0x11 | grep "^10:"; done`. Also read the boot log
+     soon after a restart: `logcat -d | grep -E "MFICp|Authentificate"`. One answer, or a
+     `[MFICp]read result 1` line, means the chip is present.
+   - **Do not report "no MFi chip" from an empty probe.** The chip sleeps and ignores most probes, and
+     some firmware has no `i2cdetect`. An empty result is "unknown". Say so, then carry on: the steps
+     are reversible, and `Authentificate Success` in the log after the phone is plugged in is the real
+     test. Only conclude there is no chip if the phone is plugged in and authentication never succeeds.
+   - If the chip answers at an address that differs from `persist.carplay.i2c.slave_addr` (decimal),
+     that property needs root to change: stop and tell the owner.
 2. **Build the screen app** with `carplay/build-screen-app.sh`, after reading its source. It should be
    an activity that hands a surface to the unit's `CarplayManager`, and a watcher service.
 3. **Install it.** Expect Play Protect to block it for its old target version; the owner approves.
